@@ -1,0 +1,49 @@
+# Ship only what the browser asks for: index.html, js/, assets/, vendor/.
+# Everything below is the workshop, not the exhibition.
+
+# LEADING SLASHES MATTER. These are gitignore-style patterns, so a bare
+# `frames/` matches EVERY directory of that name at any depth — that class of
+# mistake silently took assets/photos/ out of the omr deploy and shipped a
+# site with no photographs. Anchored to the project root, each pattern means
+# only what it says.
+
+# The asset pipeline and the local dev server. Neither runs on Vercel.
+/tools/
+
+# Heavy intermediates: source clips, generated mp4s, extracted full-res
+# frames before decimation. Only assets/frames/ (the decimated WebP set)
+# ships.
+/work/
+
+# Frames read back out of the browser during dev.
+/shots/
+
+# The TypeScript declarations are a dev reference, not shipped code. The
+# bundle and wasm beside them DO ship — do not widen this to /vendor/.
+/vendor/tasks-vision/vision.d.ts
+
+# Local scratch
+*.py
+__pycache__/
+.DS_Store
+
+# Credentials the link step writes locally — never ship these.
+.env*
+.vercel/
+
+# ── Public deploy: only the three scenes the link-in-bio points at ────────────
+# The others are built, measured and committed, and they stay in the repo — they
+# are just not worth the payload here. Vercel Hobby is tight and the full set of
+# nine scenes plus mobile variants is 96 MB of assets on its own. Anchored with
+# leading slashes, per the warning at the top of this file.
+/assets/scenes/bubble-freeze/
+/assets/scenes/dough/
+/assets/scenes/dye-paper/
+/assets/scenes/hair-ice/
+/assets/scenes/ice-melt/
+/assets/scenes/ink/
+/assets/scenes/star-trails/
+
+# Scraped third-party HTML kept only as a research trail. Never ship it: it is
+# NASA's markup, not ours, and it has no business on this origin.
+/research/

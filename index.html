@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CASING — twenty years, in one gesture</title>
+<meta name="description" content="Open your hand to restore the Great Pyramid's lost limestone casing.">
+
+<!-- Main-thread import map only. js/hand.worker.js imports the vendored bundle
+     by relative path instead: workers ignore document import maps (still
+     unshipped in Chrome as of Aug 2026), so a bare specifier throws at worker
+     load. See vendor/tasks-vision/PROVENANCE.md. -->
+<script type="importmap">
+{
+  "imports": {
+    "@mediapipe/tasks-vision": "./vendor/tasks-vision/vision_bundle.mjs"
+  }
+}
+</script>
+
+<style>
+  /* ── Palette ───────────────────────────────────────────────────────────
+     Every value is a material from the subject, not a taste preference:
+       eg-blue  Egyptian blue, the first synthetic pigment (Egypt, c.2500 BC).
+                It fluoresces under infrared — which is what earns the glow.
+       tura     Tura limestone, the casing itself, restored.
+       core     Weathered core stone: the pyramid as it stands today.
+     Deliberately NOT the Signal Amber brand palette (that belongs to the
+     Shaaban Explains series) and deliberately not near-black-plus-one-warm-
+     accent, which is the single most common look AI design defaults to. */
+  :root {
+    --eg-blue: #1B4FD8;
+    --eg-glow: #4FA8FF;
+    --tura:    #F4F0E6;
+    --core:    #6B5B4A;
+    --void:    #0A0906;
+
+    /* No webfont, on purpose. This gets recorded in one take and a webfont
+       that FOUTs mid-record ruins it. Zero font-loading risk beats a
+       distinctive typeface when the render is the hero and the year readout
+       is the only text on screen. */
+    --face: ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    background: var(--void);
+    color: var(--tura);
+    font-family: var(--face);
+    overflow: hidden;
+    /* The cursor is a distraction on camera; ?hand=0 turns it back on. */
+    cursor: none;
+  }
+  body[data-pointer="1"] { cursor: crosshair; }
+
+  /* Source credit. Deliberately quiet but genuinely legible — a credit that
+     cannot be read does not discharge a CC BY obligation. Bottom right, away
+     from the tracking panel's bottom-left corner. */
+  #credit {
+    position: absolute;
+    right: 2.2vmin; bottom: 1.8vmin;
+    font-size: clamp(8px, 1.05vmin, 13px);
+    letter-spacing: 0.055em;
+    color: rgba(244, 240, 230, 0.62);
+    text-shadow: 0 1px 6px rgba(10, 9, 6, 0.9);
+    pointer-events: none;
+    max-width: 46vw;
+    text-align: right;
+    line-height: 1.35;
+  }
+
+  /* Touch hint: centred low, fades out once the visitor has understood. */
+  #hint {
+    position: absolute;
+    left: 50%; bottom: 8vmin;
+    transform: translateX(-50%);
+    font-size: clamp(12px, 1.9vmin, 18px);
+    letter-spacing: 0.16em;
+    text-transform: lowercase;
+    color: rgba(244, 240, 230, 0.82);
+    text-shadow: 0 1px 10px rgba(10, 9, 6, 0.95);
+    pointer-events: none;
+    transition: opacity 600ms ease;
+    white-space: nowrap;
+  }
+  #hint.gone { opacity: 0; }
+
+  /* The stage FILLS the viewport. This is filmed off a monitor with a phone
+     rather than screen-captured, so black letterbox bars would just be black
+     bars in the shot — the image needs to own the glass.
+
+     The canvas is full-bleed, and the shader fits the plate to it with a
+     centred cover (see u_fit in gl.js) so no monitor aspect can distort the
+     image. Add ?fit=contain to letterbox instead when the plate's edges
+     matter more than filling the frame. */
+  #stage {
+    position: fixed;
+    inset: 0;
+  }
+  #frame {
+    position: absolute;
+    inset: 0;
+    background: var(--void);
+    overflow: hidden;
+  }
+  #gl, #ui {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #ui { pointer-events: none; }
+
+  /* The camera feed. 1×1 and transparent — NOT display:none, which can make
+     Chrome stop delivering frames to the element entirely. */
+  #cam {
+    position: fixed;
+    top: 0; left: 0;
+    width: 1px; height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Ready-state overlay. Covers BOOT→MP_WARM; U8 replaces its contents with
+     the designed CALIBRATE / ARMED states. */
+  #ready {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--void);
+    transition: opacity 240ms ease;
+  }
+  #ready[hidden] { display: none; }
+  #ready.is-fading { opacity: 0; }
+
+  #ready-line {
+    font-size: clamp(13px, 1.9vh, 17px);
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--core);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Progress reads as a thin rule filling with the pigment — the same visual
+     idiom as the pinch rule, so the loading state already teaches the
+     signature element before the hand is involved. */
+  #ready-rule {
+    margin-top: 1.4vh;
+    width: min(38vw, 220px);
+    height: 1px;
+    background: rgba(107, 91, 74, 0.35);
+    position: relative;
+  }
+  #ready-rule::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--p, 0%);
+    background: var(--eg-blue);
+    box-shadow: 0 0 6px var(--eg-glow);
+    transition: width 180ms ease;
+  }
+
+  #fault {
+    position: absolute;
+    inset: 0;
+    display: none;
+    place-items: center;
+    background: #2A0806;
+    color: #FF6B5A;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    text-align: center;
+    padding: 2rem;
+  }
+  #fault.is-shown { display: grid; }
+
+  /* Debug HUD (?debug=1). Never visible during a take. */
+  #hud {
+    position: fixed;
+    top: 8px; left: 8px;
+    font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--eg-glow);
+    background: rgba(10, 9, 6, 0.82);
+    padding: 6px 9px;
+    white-space: pre;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #hud[hidden] { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #ready, #ready-rule::after { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="frame">
+      <canvas id="gl"></canvas>
+      <canvas id="ui"></canvas>
+
+      <div id="ready">
+        <div style="display:grid; place-items:center">
+          <div id="ready-line">warming up</div>
+          <div id="ready-rule"></div>
+        </div>
+      </div>
+
+      <div id="fault"></div>
+
+      <!-- Source credit. Not decoration: the Dubai plate is Google Earth
+           Timelapse under CC BY 4.0, whose attribution is a licence CONDITION,
+           and this page is public. Populated from the manifest's `credit` field
+           so a scene that needs no credit shows nothing. Placed on the stage
+           rather than outside it so it survives into a screen recording, which
+           is how this piece is published. -->
+      <div id="credit" hidden></div>
+
+      <!-- Touch hint. A visitor arriving from a link in a bio has no idea a
+           gesture is expected, and on a phone there is no camera path to explain
+           itself. Fades on first touch. -->
+      <div id="hint" hidden>drag to move time</div>
+    </div>
+  </div>
+
+  <video id="cam" playsinline muted autoplay></video>
+  <pre id="hud" hidden></pre>
+
+  <noscript>
+    <p style="padding:2rem;color:#F4F0E6;font-family:system-ui">
+      CASING needs JavaScript and a webcam. It restores the Great Pyramid's
+      lost limestone casing as you open your hand.
+    </p>
+  </noscript>
+
+  <script type="module" src="./js/boot.js"></script>
+</body>
+</html>

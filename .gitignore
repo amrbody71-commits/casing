@@ -1,0 +1,18 @@
+# Heavy pipeline intermediates: source clips, generated mp4s, full-res frame
+# dumps before decimation. The decimated assets/frames/ set IS committed —
+# it is ~10 MB and the deploy needs it.
+/work/
+
+# Frames read back out of the browser during dev.
+/shots/
+
+# Vercel link state and any local credentials.
+.vercel/
+.env*
+
+__pycache__/
+.DS_Store
+
+# Scraped third-party pages kept while hunting for imagery. Research trail, not
+# source — and this repo is public.
+/research/
