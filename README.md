@@ -1,6 +1,6 @@
 # CASING
 
-[![The Great Pyramid half cased in white limestone at 817 BCE, mid-gesture](docs/hero.jpg)](https://casing.vercel.app)
+[![The Great Pyramid part built at 2564 BCE, mid-gesture](docs/hero.jpg)](https://casing.vercel.app)
 
 **Control time with your hand.**
 
